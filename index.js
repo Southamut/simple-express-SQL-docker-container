@@ -1,81 +1,43 @@
-import pool from "./utils/db.js";
 import express from "express";
+import { PrismaClient } from "@prisma/client";
 
+const prisma = new PrismaClient();
 const app = express();
 app.use(express.json()); // สำคัญ: เพื่อให้รับ JSON จาก Body ได้
 
-// ฟังก์ชันสร้าง Table (ทำงานเฉพาะตอน Start ครั้งแรก)
-const initDb = async () => {
-  try {
-    await pool.query(`
-      CREATE TABLE IF NOT EXISTS items (
-        id SERIAL PRIMARY KEY,
-        title TEXT NOT NULL,
-        description TEXT
-      );
-    `);
-    console.log("✅ Database & Table ready");
-  } catch (err) {
-    console.error("❌ DB Init Error:", err.message);
-  }
-};
-initDb();
-
 // --- CRUD Routes ---
 
-// 1. [CREATE] - เพิ่มข้อมูลใหม่
+// [CREATE]
 app.post("/items", async (req, res) => {
   const { title, description } = req.body;
-  try {
-    const result = await pool.query(
-      "INSERT INTO items (title, description) VALUES ($1, $2) RETURNING *",
-      [title, description],
-    );
-    res.status(201).json(result.rows[0]);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
+  const newItem = await prisma.item.create({
+    data: { title, description },
+  });
+  res.json(newItem);
 });
 
-// 2. [READ] - ดึงข้อมูลทั้งหมด
+// [READ]
 app.get("/items", async (req, res) => {
-  try {
-    const result = await pool.query("SELECT * FROM items ORDER BY id ASC");
-    res.json(result.rows);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
+  const items = await prisma.item.findMany();
+  res.json(items);
 });
 
-// 3. [UPDATE] - แก้ไขข้อมูลตาม ID
+// [UPDATE]
 app.put("/items/:id", async (req, res) => {
   const { id } = req.params;
   const { title, description } = req.body;
-  try {
-    const result = await pool.query(
-      "UPDATE items SET title = $1, description = $2 WHERE id = $3 RETURNING *",
-      [title, description, id],
-    );
-    if (result.rows.length === 0)
-      return res.status(404).json({ message: "Not found" });
-    res.json(result.rows[0]);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
+  const updated = await prisma.item.update({
+    where: { id: parseInt(id) },
+    data: { title, description },
+  });
+  res.json(updated);
 });
 
-// 4. [DELETE] - ลบข้อมูลตาม ID
+// [DELETE]
 app.delete("/items/:id", async (req, res) => {
   const { id } = req.params;
-  try {
-    await pool.query("DELETE FROM items WHERE id = $1", [id]);
-    res.json({ message: `Item ${id} deleted successfully` });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
+  await prisma.item.delete({ where: { id: parseInt(id) } });
+  res.json({ message: "Deleted" });
 });
 
-const PORT = 3000;
-app.listen(PORT, () => {
-  console.log(`🚀 Server is running on http://localhost:${PORT}`);
-});
+app.listen(3000, () => console.log("🚀 Prisma API ready at :3000"));
